@@ -3,13 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>غرفة النوم الكلاسيك 3D</title>
-
+<title>غرفة النوم الكلاسيك 3D + VR</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body { width: 100%; height: 100%; overflow: hidden; background: #cfc2a6; }
   canvas { display: block; }
-
   #ui {
     position: fixed; top: 14px; left: 50%; transform: translateX(-50%);
     display: flex; flex-wrap: wrap; justify-content: center; gap: 8px;
@@ -25,14 +23,12 @@
   }
   #ui button:hover { background: #d6b25e; color: #2a1c10; }
   #ui .sep { width: 1px; background: rgba(214,178,94,.5); margin: 0 4px; }
-
   #hint {
-    position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
+    position: fixed; bottom: 70px; left: 50%; transform: translateX(-50%);
     background: rgba(40,28,22,.75); color: #fff; padding: 7px 18px;
     border-radius: 20px; font: 13px Tahoma, Arial, sans-serif;
     pointer-events: none; z-index: 10;
   }
-
   #panel {
     position: fixed; left: 14px; top: 118px; width: 240px; z-index: 10;
     max-height: calc(100vh - 175px); overflow-y: auto;
@@ -66,7 +62,6 @@
   }
   #panel #btnReset:hover { background: #c0392b; }
 </style>
-
 <script type="importmap">
 {
   "imports": {
@@ -76,9 +71,7 @@
 }
 </script>
 </head>
-
 <body>
-
 <div id="ui">
   <button id="btnPanel">🎨 تخصيص</button>
   <button id="btnTheme">🌙 ليل</button>
@@ -94,10 +87,8 @@
   <button data-view="fireplace">🔥 المدفأة</button>
   <button data-view="cat">🐱 القطة</button>
 </div>
-
 <div id="panel">
   <h3>🎨 تخصيص الغرفة</h3>
-
   <div class="rt">الحيطان</div>
   <div class="tabs">
     <button data-wt="all" class="on">الكل</button>
@@ -106,7 +97,6 @@
   </div>
   <div class="swatches" id="wallSw"></div>
   <label>لون مخصص <input type="color" id="wallCustom" value="#e3d6b4"></label>
-
   <div class="rt">الأرضية</div>
   <div class="tabs">
     <button data-fl="mahogany" class="on">ماهوجني</button>
@@ -114,42 +104,40 @@
     <button data-fl="walnut">جوز</button>
     <button data-fl="marble">رخام</button>
   </div>
-
   <div class="rt">لون الخشب (الأثاث)</div>
   <div class="swatches" id="woodSw"></div>
-
   <div class="rt">غطاء السرير والراس</div>
   <div class="swatches" id="bedSw"></div>
-
   <div class="rt">الستائر والكانوبي</div>
   <div class="swatches" id="curSw"></div>
-
   <button id="btnReset">↺ إعادة الضبط</button>
 </div>
-
-<div id="hint">اسحب بالماوس للدوران • العجلة للتقريب • زر الماوس اليمين للتحريك</div>
-
+<div id="hint">اسحب بالماوس للدوران • العجلة للتقريب • زر الماوس اليمين للتحريك • 🥽 زر VR تحت</div>
 <script type="module">
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-
+import { VRButton } from "three/addons/webxr/VRButton.js";
+import { XRControllerModelFactory } from "three/addons/webxr/XRControllerModelFactory.js";
 /* =====================================================
    المشهد والكاميرا
 ===================================================== */
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xcfdde8);
-
 const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 100);
 camera.position.set(0, 1.9, 4.7);
-
+// Rig للكاميرا (علشان نحرك اللاعب في VR)
+const rig = new THREE.Group();
+rig.add(camera);
+scene.add(rig);
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(innerWidth, innerHeight);
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.xr.enabled = true;
 document.body.appendChild(renderer.domElement);
-
+document.body.appendChild(VRButton.createButton(renderer));
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.set(0, 1.4, -2.5);
 controls.enableDamping = true;
@@ -158,13 +146,11 @@ controls.minDistance = 0.5;
 controls.maxDistance = 8;
 controls.maxPolarAngle = 1.6;
 controls.update();
-
 /* =====================================================
    الإضاءة
 ===================================================== */
 const hemi = new THREE.HemisphereLight(0xffffff, 0xd8c8b0, 1.8);
 scene.add(hemi);
-
 const sun = new THREE.DirectionalLight(0xfff0d0, 2.6);
 sun.position.set(9, 3.4, -1);
 sun.target.position.set(-3, 0, -3);
@@ -179,19 +165,15 @@ sun.shadow.camera.far = 30;
 sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.03;
 scene.add(sun, sun.target);
-
 const lampLights = [];
 const glows = [];
-
 /* =====================================================
    دوال مساعدة
 ===================================================== */
 const $ = id => document.getElementById(id);
-
 const mat = (c, o) => (c && c.isMaterial)
   ? c
   : new THREE.MeshStandardMaterial({ color: c, roughness: 0.85, ...o });
-
 function addM(geo, m, x, y, z, parent) {
   const mesh = new THREE.Mesh(geo, m);
   mesh.position.set(x, y, z);
@@ -244,7 +226,6 @@ function extr(shape, depth, c, x, y, z, p, bevel = 0.015) {
   });
   return addM(geo, mat(c), x, y, z, p);
 }
-
 function glow(color = 0xffd9a0, k = 1, base = 0xfff4e0) {
   const m = new THREE.MeshStandardMaterial({
     color: base, emissive: color, emissiveIntensity: 0,
@@ -261,7 +242,6 @@ function plight(x, y, z, k, parent = scene, color = 0xffd2a0) {
   lampLights.push(l);
   return l;
 }
-
 // تغيير الألوان بنعومة
 const fades = [];
 function fadeTo(material, hex, k = 1) {
@@ -270,12 +250,10 @@ function fadeTo(material, hex, k = 1) {
   f.c.set(hex).multiplyScalar(k);
 }
 const tintHex = (hex, k) => new THREE.Color(hex).multiplyScalar(k).getHex();
-
 /* =====================================================
    الألوان والخامات
 ===================================================== */
 const DEF = { wall: 0xe3d6b4, bed: 0x2f4b7c, cur: 0x7a2230, wood: 0x5b3825 };
-
 const trimMat  = mat(0xf6f1e7);
 const trim2    = mat(0xe9e1cf);
 const gold = new THREE.MeshStandardMaterial({
@@ -293,7 +271,6 @@ const marbleMat = mat(0xf0ece4, { roughness: 0.2 });
 const porcelain = mat(0xf4f0e6, { roughness: 0.2 });
 const bluePorc  = mat(0x3f5f9a, { roughness: 0.2 });
 const cream = 0xf3ead2;
-
 // خامات قابلة للتغيير
 const woodMat  = mat(DEF.wood, { roughness: 0.55 });
 const woodDark = mat(tintHex(DEF.wood, 0.65), { roughness: 0.55 });
@@ -305,9 +282,7 @@ const curA     = mat(DEF.cur, { roughness: 0.95, side: THREE.DoubleSide });
 const curB     = mat(tintHex(DEF.cur, 0.8), { roughness: 0.95, side: THREE.DoubleSide });
 const velvetA  = mat(0x7b2a35, { roughness: 0.95 });
 const velvetB  = mat(0x93404b, { roughness: 0.95 });
-
 const papers = { back: [], side: [] };
-
 /* =====================================================
    الخامات المرسومة (Canvas)
 ===================================================== */
@@ -323,7 +298,6 @@ function texFrom(c, rx = 1, ry = 1, repeat = true) {
   t.anisotropy = 8;
   return t;
 }
-
 // باركيه
 function parquetTex(h, s, l) {
   const [c, g] = canvas(1024, 1024);
@@ -349,7 +323,6 @@ function parquetTex(h, s, l) {
   }
   return texFrom(c, 2, 2);
 }
-
 // رخام شطرنج
 function marbleTex() {
   const [c, g] = canvas(1024, 1024);
@@ -376,7 +349,6 @@ function marbleTex() {
   }
   return texFrom(c, 2.5, 2.5);
 }
-
 // ورق حيطان داماسك
 function damaskTex() {
   const [c, g] = canvas(256, 256);
@@ -408,7 +380,6 @@ function damaskTex() {
   });
   return texFrom(c, 1, 1);
 }
-
 // سجادة فارسي
 function rugTex() {
   const [c, g] = canvas(1000, 720);
@@ -457,7 +428,6 @@ function rugTex() {
   g.fillStyle = "#1f2f55"; g.beginPath(); g.arc(500, 360, 14, 0, 7); g.fill();
   return texFrom(c, 1, 1, false);
 }
-
 // لوحات زيتية
 function artTex(kind) {
   const w = kind === 0 ? 400 : 300, h = kind === 0 ? 260 : 400;
@@ -510,7 +480,6 @@ function artTex(kind) {
   }
   return texFrom(c, 1, 1, false);
 }
-
 function globeTex() {
   const [c, g] = canvas(256, 128);
   g.fillStyle = "#5b86a8"; g.fillRect(0, 0, 256, 128);
@@ -524,7 +493,6 @@ function globeTex() {
   }
   return texFrom(c, 1, 1, false);
 }
-
 function skyTex(night) {
   const [c, g] = canvas(512, 512);
   const gr = g.createLinearGradient(0, 0, 0, 512);
@@ -556,7 +524,6 @@ function skyTex(night) {
   return texFrom(c, 1, 1, false);
 }
 const skyDay = skyTex(false), skyNight = skyTex(true);
-
 /* =====================================================
    الغرفة
 ===================================================== */
@@ -564,7 +531,6 @@ const W = 10, H = 3.6, D = 10;
 const backG  = group(0, 0, -5, 0);
 const leftG  = group(-5, 0, 0, Math.PI / 2);
 const rightG = group(5, 0, 0, -Math.PI / 2);
-
 // الأرضية
 const floorTex = {
   mahogany: parquetTex(18, 45, 30), oak: parquetTex(32, 45, 52),
@@ -575,7 +541,6 @@ const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), floorMat);
 floor.rotation.x = -Math.PI / 2;
 floor.receiveShadow = true;
 scene.add(floor);
-
 // ورق الحيطان
 const damask = damaskTex();
 function wallPiece(g, w, h, cx, cy, list, cast) {
@@ -597,7 +562,6 @@ wallPiece(rightG, 1.8, H, -4.1, H / 2, papers.side, true);
 wallPiece(rightG, 6.2, H, 1.9, H / 2, papers.side, true);
 wallPiece(rightG, 2, 1.2, -2.2, 0.6, papers.side, true);
 wallPiece(rightG, 2, 0.8, -2.2, 3.2, papers.side, true);
-
 // السقف
 const ceil = new THREE.Mesh(new THREE.PlaneGeometry(W, D), trimMat);
 ceil.rotation.x = Math.PI / 2;
@@ -606,13 +570,11 @@ ceil.receiveShadow = true;
 scene.add(ceil);
 [[8, 0.1, 0.1, 0, -4], [8, 0.1, 0.1, 0, 4]].forEach(([w, h, d, x, z]) => box(w, h, d, trimMat, x, H - 0.05, z));
 [-4, 4].forEach(x => box(0.1, 0.1, 8, trimMat, x, H - 0.05, 0));
-
 // كرانيش
 [backG, leftG, rightG].forEach(g => {
   box(10, 0.16, 0.12, trimMat, 0, H - 0.08, 0.06, g);
   box(10, 0.08, 0.2, trimMat, 0, H - 0.04, 0.1, g);
 });
-
 // بانوهات خشبية
 function wainscot(g, a, b) {
   const len = b - a, cx = (a + b) / 2;
@@ -630,7 +592,6 @@ wainscot(backG, -5, 5);
 wainscot(leftG, -1.25, 5);
 wainscot(leftG, -5, -2.35);
 wainscot(rightG, -5, 5);
-
 /* =====================================================
    الشباك والستائر
 ===================================================== */
@@ -638,7 +599,6 @@ const skyMat = new THREE.MeshBasicMaterial({ map: skyDay });
 const sky = new THREE.Mesh(new THREE.PlaneGeometry(10, 10), skyMat);
 sky.position.set(-2.2, 4.2, -0.9);
 rightG.add(sky);
-
 const win = group(-2.2, 0, 0, 0, rightG);
 box(0.1, 1.75, 0.16, trimMat, -1.05, 2.0, 0.04, win);
 box(0.1, 1.75, 0.16, trimMat, 1.05, 2.0, 0.04, win);
@@ -654,7 +614,6 @@ const glass = new THREE.Mesh(
 );
 glass.position.set(0, 2.0, 0.01);
 win.add(glass);
-
 // ستائر طويلة
 const cur = group(-2.2, 0, 0.18, 0, rightG);
 box(4.1, 0.3, 0.16, curB, 0, 3.17, 0.04, cur);
@@ -675,7 +634,6 @@ const sheer = new THREE.Mesh(
 );
 sheer.position.set(0, 2.0, 0.1);
 cur.add(sheer);
-
 /* =====================================================
    الباب
 ===================================================== */
@@ -691,7 +649,6 @@ box(1.44, 0.07, 0.17, trimMat, 0, 2.4, 0.08, door);
 extr(archShape(0.4, 0, 0.18), 0.05, trimMat, 0, 2.44, 0.03, door, 0.01);
 box(0.07, 0.22, 0.012, gold, 0.38, 1.0, 0.1, door);
 sph(0.035, gold, 0.38, 1.0, 0.13, door);
-
 /* =====================================================
    الساعة الجدّية ⏰
 ===================================================== */
@@ -733,7 +690,6 @@ const hSec  = mkHand(cf, 0.17, 0.005, 0xc0392b, 0.02);
 const pend = group(0, 1.62, 0.0, 0, clk);
 box(0.012, 0.78, 0.008, gold, 0, -0.39, 0, pend);
 cyl(0.075, 0.075, 0.015, gold, 0, -0.8, 0, pend, 28).rotation.x = Math.PI / 2;
-
 /* =====================================================
    المدفأة 🔥
 ===================================================== */
@@ -777,13 +733,11 @@ const flIn  = new THREE.MeshBasicMaterial({ color: 0xffd35a, transparent: true, 
 const fireLight = new THREE.PointLight(0xff7a30, 6, 8, 2);
 fireLight.position.set(0, 0.5, 0.5);
 fp.add(fireLight);
-
 // المراية فوق المدفأة
 box(1.34, 1.14, 0.06, gold, 0, 2.28, 0.09, fp);
 box(1.16, 0.96, 0.02, mirrorMat, 0, 2.28, 0.13, fp);
 extr(archShape(0.5, 0, 0.26), 0.05, gold, 0, 2.85, 0.07, fp, 0.01);
 sph(0.05, gold, 0, 3.15, 0.1, fp);
-
 /* =====================================================
    دوال ديكور مشتركة
 ===================================================== */
@@ -853,7 +807,6 @@ function sconce(g, x, y) {
   cyl(0.015, 0.015, 0.13, cream, x, y - 0.02, 0.3, g, 10);
   sph(0.012, flameMat, x, y + 0.07, 0.3, g, 1, 2, 1);
 }
-
 /* =====================================================
    السرير ذو الأعمدة الأربعة
 ===================================================== */
@@ -863,7 +816,6 @@ box(2.3, 0.3, 2.45, woodMat, 0, 0.3, -3.68, bed);
 box(2.34, 0.04, 2.49, woodDark, 0, 0.16, -3.68, bed);
 box(2.34, 0.04, 2.49, woodDark, 0, 0.45, -3.68, bed);
 [[-1.1, -2.55], [1.1, -2.55], [-1.1, -4.8], [1.1, -4.8]].forEach(([x, z]) => sph(0.07, woodDark, x, 0.07, z, bed, 1, 0.9, 1));
-
 // الأعمدة المخروطة
 const postProfile = [[0.001, 0], [0.08, 0], [0.08, 0.08], [0.06, 0.12], [0.065, 0.3], [0.1, 0.4], [0.055, 0.5], [0.045, 1.0], [0.07, 1.1], [0.05, 1.2],
   [0.045, 1.9], [0.065, 2.0], [0.08, 2.08], [0.055, 2.18], [0.045, 2.45], [0.07, 2.5], [0.001, 2.5]];
@@ -896,7 +848,6 @@ for (let i = 0; i < 13; i++) sph(0.018, gold, -1.1 + i * 0.1833, 2.12, -2.5, bed
   cyl(0.008, 0.008, 0.14, gold, px + s * 0.19, 1.08, pz + 0.06, bed, 6);
   sph(0.03, gold, px + s * 0.19, 0.98, pz + 0.06, bed, 1, 1.4, 1);
 });
-
 // الراس المقوّس والتنجيد
 extr(archShape(1.12, 1.5, 2.05), 0.1, woodMat, 0, 0.3, -4.91, bed, 0.02);
 extr(archShape(0.95, 1.35, 1.8), 0.06, bedHead, 0, 0.45, -4.81, bed, 0.015);
@@ -909,7 +860,6 @@ for (let r = 0; r < 7; r++) {
   }
 }
 sph(0.07, gold, 0, 2.43, -4.86, bed);
-
 // المرتبة واللحاف
 rbox(2.1, 0.28, 2.2, 0.06, 0xfaf7f0, 0, 0.59, -3.72, bed);
 rbox(2.2, 0.14, 1.55, 0.05, bedTop, 0, 0.78, -3.1, bed);
@@ -921,13 +871,11 @@ const runnerMat = mat(0xb8913a, { roughness: 0.6 });
 rbox(2.24, 0.05, 0.5, 0.02, runnerMat, 0, 0.88, -2.75, bed);
 for (let i = 0; i < 4; i++) box(2.25, 0.052, 0.02, gold, 0, 0.885, -2.9 + i * 0.1, bed);
 for (let i = 0; i < 14; i++) cyl(0.008, 0.008, 0.1, gold, -1.04 + i * 0.16, 0.8, -2.27, bed, 6);
-
 // المخدات
 [-0.58, 0.58].forEach(x => rbox(0.62, 0.62, 0.18, 0.07, 0xfaf7f0, x, 1.04, -4.66, bed).rotation.x = -0.22);
 [-0.5, 0.5].forEach(x => rbox(0.8, 0.46, 0.16, 0.07, trim2, x, 0.95, -4.4, bed).rotation.x = -0.35);
 rbox(0.4, 0.3, 0.1, 0.05, runnerMat, 0, 0.96, -4.2, bed).rotation.x = -0.5;
 [-0.58, 0.58].forEach(x => box(0.5, 0.5, 0.012, gold, x, 1.04, -4.565, bed).rotation.x = -0.22);
-
 // سجادة فارسي
 const rugMat = new THREE.MeshStandardMaterial({ map: rugTex(), roughness: 1 });
 const rug = new THREE.Mesh(new THREE.PlaneGeometry(5, 3.6), rugMat);
@@ -935,7 +883,6 @@ rug.rotation.x = -Math.PI / 2;
 rug.position.set(0, 0.012, -2.5);
 rug.receiveShadow = true;
 scene.add(rug);
-
 // أوتومان قدام السرير
 const bench = group(0, 0, -1.85);
 rbox(1.7, 0.22, 0.5, 0.05, velvetA, 0, 0.4, 0, bench);
@@ -944,12 +891,10 @@ box(1.74, 0.03, 0.54, gold, 0, 0.27, 0, bench);
   lathe([[0.001, 0], [0.025, 0], [0.04, 0.06], [0.025, 0.15], [0.035, 0.25], [0.001, 0.25]], woodMat, x, 0, z, bench));
 for (let i = 0; i < 4; i++) sph(0.02, gold, -0.6 + i * 0.4, 0.515, 0, bench);
 rbox(0.5, 0.06, 0.3, 0.03, 0xd9b8a8, -0.45, 0.54, 0, bench).rotation.y = 0.2;
-
 // شباشب
 [[-1.5, -1.5, 0.2], [-1.35, -1.55, -0.1]].forEach(([x, z, r]) => {
   rbox(0.12, 0.05, 0.28, 0.02, 0xe8c9b0, x, 0.05, z).rotation.y = r;
 });
-
 /* =====================================================
    الكوميدينو
 ===================================================== */
@@ -970,12 +915,10 @@ const nsL = nightstand(-1.85);
 tableLamp(nsL, 0.13, 0.785, -0.05);
 books(nsL, -0.14, 0.785, 0.04, 4, 0.2);
 vase(nsL, -0.2, 0.9, 0.12, 0.35);
-
 const nsR = nightstand(1.85);
 tableLamp(nsR, -0.13, 0.785, -0.05);
 flowers(nsR, 0.15, 0.785, 0.08, 0.8);
 cyl(0.045, 0.045, 0.02, gold, 0.12, 0.8, 0.17, nsR, 18);
-
 /* =====================================================
    الأرمواه (الدولاب)
 ===================================================== */
@@ -1004,12 +947,10 @@ cyl(0.25, 0.25, 0.2, 0xd9c7a0, -0.7, 2.77, 0.05, arm, 28);
 cyl(0.27, 0.27, 0.05, 0xc9b78e, -0.7, 2.9, 0.05, arm, 28);
 vase(arm, 0.25, 2.67, 0.05, 1.2, bluePorc);
 vase(arm, 0.75, 2.67, 0.05, 1.0, bluePorc);
-
 // سلة غسيل
 const hamper = group(-4.3, 0, -0.9);
 cyl(0.28, 0.24, 0.6, 0xc9a46a, 0, 0.3, 0, hamper, 24);
 cyl(0.25, 0.25, 0.04, 0xb58d55, 0, 0.62, 0, hamper, 24);
-
 /* =====================================================
    التسريحة
 ===================================================== */
@@ -1046,7 +987,6 @@ cyl(0.27, 0.27, 0.08, velvetA, 0, 0.38, 0, stool, 32);
 cyl(0.28, 0.28, 0.02, gold, 0, 0.34, 0, stool, 32);
 cyl(0.25, 0.27, 0.05, velvetB, 0, 0.44, 0, stool, 32);
 sph(0.025, gold, 0, 0.47, 0, stool);
-
 /* =====================================================
    الكرسي ذو الجناحين وترابيزة الشاي
 ===================================================== */
@@ -1064,7 +1004,6 @@ rbox(0.9, 1.0, 0.2, 0.08, velvetA, 0, 0.88, -0.33, armc);
 for (let i = 0; i < 11; i++) sph(0.013, gold, -0.4 + i * 0.08, 0.28, 0.45, armc);
 rbox(0.38, 0.38, 0.1, 0.05, runnerMat, 0.2, 0.82, -0.18, armc).rotation.x = -0.3;
 rbox(0.5, 0.04, 0.3, 0.02, trim2, -0.5, 0.78, 0.15, armc).rotation.z = 0.2;
-
 const tea = group(2.8, 0, -3.35);
 lathe([[0.001, 0], [0.16, 0], [0.16, 0.03], [0.05, 0.08], [0.035, 0.3], [0.06, 0.4], [0.07, 0.55], [0.001, 0.55]], woodMat, 0, 0, 0, tea);
 cyl(0.32, 0.32, 0.035, marbleMat, 0, 0.5675, 0, tea, 36);
@@ -1073,7 +1012,6 @@ lathe([[0.001, 0], [0.06, 0], [0.05, 0.005], [0.025, 0.03], [0.04, 0.06], [0.001
 cyl(0.08, 0.08, 0.008, porcelain, -0.1, 0.59, 0.05, tea, 20);
 books(tea, 0.12, 0.585, -0.08, 3, -0.3);
 candlestick(tea, 0.0, 0.585, -0.18, 0.7);
-
 // لمبة أرضية (Torchère)
 const torch = group(4.5, 0, -4.55);
 lathe([[0.001, 0], [0.16, 0], [0.16, 0.03], [0.05, 0.08], [0.03, 0.3], [0.045, 0.6], [0.025, 0.9], [0.04, 1.2], [0.02, 1.5], [0.001, 1.5]], gold, 0, 0, 0, torch);
@@ -1081,7 +1019,6 @@ const tShade = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.25, 0.3, 28, 1,
 tShade.position.y = 1.65; torch.add(tShade);
 sph(0.04, glow(0xffe0a8, 2), 0, 1.6, 0, torch);
 plight(0, 1.6, 0, 9, torch);
-
 /* =====================================================
    مكتب الكتابة ✒️
 ===================================================== */
@@ -1128,7 +1065,6 @@ rbox(0.32, 0.4, 0.03, 0.02, woodLt, 0, 0.82, -0.2, dch);
 rbox(0.36, 0.26, 0.05, 0.03, velvetA, 0, 0.9, -0.17, dch);
 // لوحة فوق المكتب
 artFrame(rightG, 3.6, 2.25, 0.55, 0.75, 2);
-
 /* =====================================================
    اللوحات والإضاءة الجدارية والنباتات
 ===================================================== */
@@ -1137,7 +1073,6 @@ artFrame(backG, -3.5, 2.2, 0.6, 0.8, 1);
 artFrame(backG, 3.5, 2.2, 0.6, 0.8, 2);
 sconce(backG, -2.65, 1.95);
 sconce(backG, 2.65, 1.95);
-
 const swayers = [];
 function bigPlant(x, z, s = 1) {
   const g = group(x, 0, z);
@@ -1159,7 +1094,6 @@ function bigPlant(x, z, s = 1) {
 }
 bigPlant(-4.2, -4.3, 1.3);
 bigPlant(4.2, 4.3, 1.0);
-
 /* =====================================================
    النجفة الكريستال
 ===================================================== */
@@ -1191,7 +1125,6 @@ cone(0.05, 0.2, crystalMat, 0, -1.5, 0, chand, 8).rotation.x = Math.PI;
 plight(0, -1.0, 0, 16, chand, 0xffe2b8);
 // وردة السقف
 lathe([[0.001, 0], [0.5, 0], [0.52, -0.02], [0.4, -0.04], [0.25, -0.06], [0.1, -0.07], [0.001, -0.07]], trimMat, 0, H, -1.3);
-
 /* =====================================================
    القطة 🐱
 ===================================================== */
@@ -1207,7 +1140,6 @@ sph(0.016, 0xe89aa8, 0.355, 0.12, 0.03, cat);
 sph(0.05, catDark, -0.05, 0.17, 0.04, cat, 1.6, 0.4, 1.2);
 sph(0.04, catDark, 0.08, 0.17, -0.06, cat, 1.4, 0.4, 1);
 addM(new THREE.TorusGeometry(0.2, 0.025, 8, 20, Math.PI * 1.1), mat(catCol), 0, 0.03, 0, cat).rotation.x = Math.PI / 2;
-
 /* =====================================================
    ذرات الغبار
 ===================================================== */
@@ -1223,12 +1155,10 @@ const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({
   color: 0xfff3cf, size: 0.03, transparent: true, opacity: 0.7, depthWrite: false
 }));
 scene.add(dust);
-
 /* =====================================================
    الحالة: ليل/نهار - أنوار - مدفأة
 ===================================================== */
 let night = false, lightsOn = true, fireOn = true;
-
 function applyState() {
   hemi.intensity = night ? 0.5 : 1.8;
   hemi.color.set(night ? 0x6f86c8 : 0xffffff);
@@ -1252,14 +1182,12 @@ $("btnTheme").onclick = () => { night = !night; applyState(); };
 $("btnLight").onclick = () => { lightsOn = !lightsOn; applyState(); };
 $("btnFire").onclick  = () => { fireOn = !fireOn; applyState(); };
 applyState();
-
 /* =====================================================
    لوحة التخصيص 🎨
 ===================================================== */
 const panel = $("panel");
 if (innerWidth < 800) panel.classList.add("hide");
 $("btnPanel").onclick = () => panel.classList.toggle("hide");
-
 const wallColors = [
   [0xe3d6b4, "كريمي ذهبي"], [0xb5c3a6, "أخضر فاتح"], [0x8fa9c4, "أزرق هادئ"],
   [0xd9a9a6, "وردي قديم"], [0xc4b5d6, "لافندر"], [0x9b2f3e, "عنابي ملكي"],
@@ -1277,7 +1205,6 @@ const curColors = [
   [0x7a2230, "عنابي"], [0x2f4b7c, "كحلي"], [0x3d6149, "أخضر"], [0xc9a24d, "ذهبي"],
   [0xe9e2d4, "عاجي"], [0x6a4c93, "بنفسجي"], [0xb5654a, "تيراكوتا"], [0x2f6f7a, "تركواز"]
 ];
-
 function makeSwatches(id, list, onPick) {
   const host = $(id);
   list.forEach(([hex, name]) => {
@@ -1293,7 +1220,6 @@ function makeSwatches(id, list, onPick) {
     host.appendChild(b);
   });
 }
-
 let wallTarget = "all";
 function setWall(hex) {
   if (wallTarget !== "sides") papers.back.forEach(m => fadeTo(m, hex));
@@ -1305,7 +1231,6 @@ document.querySelectorAll("[data-wt]").forEach(b => b.onclick = () => {
   wallTarget = b.dataset.wt;
   document.querySelectorAll("[data-wt]").forEach(x => x.classList.toggle("on", x === b));
 });
-
 function setFloor(key) {
   floorMat.map = floorTex[key];
   floorMat.roughness = key === "marble" ? 0.15 : 0.45;
@@ -1313,14 +1238,12 @@ function setFloor(key) {
   document.querySelectorAll("[data-fl]").forEach(x => x.classList.toggle("on", x.dataset.fl === key));
 }
 document.querySelectorAll("[data-fl]").forEach(b => b.onclick = () => setFloor(b.dataset.fl));
-
 function setWood(hex) { fadeTo(woodMat, hex); fadeTo(woodDark, hex, 0.65); fadeTo(woodLt, hex, 1.35); }
 function setBed(hex)  { fadeTo(bedTop, hex); fadeTo(bedHead, hex); fadeTo(bedSide, hex, 0.82); }
 function setCur(hex)  { fadeTo(curA, hex); fadeTo(curB, hex, 0.8); }
 makeSwatches("woodSw", woodColors, setWood);
 makeSwatches("bedSw", bedColors, setBed);
 makeSwatches("curSw", curColors, setCur);
-
 $("btnReset").onclick = () => {
   papers.back.concat(papers.side).forEach(m => fadeTo(m, DEF.wall));
   setWood(DEF.wood); setBed(DEF.bed); setCur(DEF.cur);
@@ -1330,7 +1253,6 @@ $("btnReset").onclick = () => {
   document.querySelectorAll("#panel .sw.on").forEach(x => x.classList.remove("on"));
   $("wallCustom").value = "#e3d6b4";
 };
-
 /* =====================================================
    زوايا الكاميرا
 ===================================================== */
@@ -1352,32 +1274,173 @@ document.querySelectorAll("[data-view]").forEach(b => {
   };
 });
 controls.addEventListener("start", () => goal = null);
-
 addEventListener("resize", () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
 });
+/* =====================================================
+   وضع الواقع الافتراضي VR 🥽
+   - العصا الشمال: مشي        - العصا اليمين: لف 45°
+   - الزناد (Trigger): اسحب مع التصويب على الأرض وسيب للانتقال (Teleport)
+   - X: الأنوار | Y: ليل/نهار | A: المدفأة | B: الرجوع لمكان البداية
+===================================================== */
+let inVR = false;
+const VR_START = new THREE.Vector3(0, 0, 3.6);
+const savedCamPos = new THREE.Vector3();
+const raycaster = new THREE.Raycaster();
+const tmpM = new THREE.Matrix4();
+const vrBtnState = {};
+let snapLock = false;
 
+const marker = new THREE.Mesh(
+  new THREE.RingGeometry(0.15, 0.2, 32).rotateX(-Math.PI / 2),
+  new THREE.MeshBasicMaterial({ color: 0xd6b25e, transparent: true, opacity: 0.9 })
+);
+marker.visible = false;
+scene.add(marker);
+
+function clampRig() {
+  rig.position.x = THREE.MathUtils.clamp(rig.position.x, -4.5, 4.5);
+  rig.position.z = THREE.MathUtils.clamp(rig.position.z, -4.5, 4.5);
+}
+function teleportTo(p) {
+  const h = camera.getWorldPosition(new THREE.Vector3());
+  rig.position.x += p.x - h.x;
+  rig.position.z += p.z - h.z;
+  clampRig();
+}
+function turnRig(a) {              // لف حوالين مكان الراس
+  const h1 = camera.getWorldPosition(new THREE.Vector3());
+  rig.rotation.y += a;
+  rig.updateMatrixWorld(true);
+  const h2 = camera.getWorldPosition(new THREE.Vector3());
+  rig.position.x += h1.x - h2.x;
+  rig.position.z += h1.z - h2.z;
+}
+
+const ctrlFactory = new XRControllerModelFactory();
+const ctrls = [];
+for (let i = 0; i < 2; i++) {
+  const c = renderer.xr.getController(i);
+  c.userData.aim = false;
+  const line = new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -1)]),
+    new THREE.LineBasicMaterial({ color: 0xd6b25e })
+  );
+  line.scale.z = 4;
+  c.add(line);
+  c.addEventListener("selectstart", () => c.userData.aim = true);
+  c.addEventListener("selectend", () => {
+    c.userData.aim = false;
+    if (marker.visible && inVR) teleportTo(marker.position);
+    marker.visible = false;
+  });
+  rig.add(c);
+  ctrls.push(c);
+  const grip = renderer.xr.getControllerGrip(i);
+  grip.add(ctrlFactory.createControllerModel(grip));
+  rig.add(grip);
+}
+
+renderer.xr.addEventListener("sessionstart", () => {
+  inVR = true;
+  goal = null;
+  controls.enabled = false;
+  savedCamPos.copy(camera.position);
+  camera.position.set(0, 0, 0);
+  rig.rotation.set(0, 0, 0);
+  rig.position.copy(VR_START);
+  renderer.setPixelRatio(1);          // أداء أفضل في النظارة
+  $("ui").style.display = "none";
+  panel.classList.add("hide");
+});
+renderer.xr.addEventListener("sessionend", () => {
+  inVR = false;
+  rig.position.set(0, 0, 0);
+  rig.rotation.set(0, 0, 0);
+  camera.position.copy(savedCamPos);
+  controls.enabled = true;
+  controls.update();
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setSize(innerWidth, innerHeight);
+  $("ui").style.display = "flex";
+});
+
+function updateVR(dt) {
+  const session = renderer.xr.getSession();
+  if (!session) return;
+
+  // مؤشر الانتقال
+  marker.visible = false;
+  for (const c of ctrls) {
+    if (!c.userData.aim) continue;
+    tmpM.identity().extractRotation(c.matrixWorld);
+    raycaster.ray.origin.setFromMatrixPosition(c.matrixWorld);
+    raycaster.ray.direction.set(0, 0, -1).applyMatrix4(tmpM);
+    const hit = raycaster.intersectObject(floor, false)[0];
+    if (hit) { marker.position.copy(hit.point); marker.position.y = 0.02; marker.visible = true; }
+  }
+
+  const dir = camera.getWorldDirection(new THREE.Vector3());
+  dir.y = 0; dir.normalize();
+  const right = new THREE.Vector3(-dir.z, 0, dir.x);
+
+  for (const src of session.inputSources) {
+    const gp = src.gamepad;
+    if (!gp) continue;
+    const ax = gp.axes.length >= 4 ? [gp.axes[2], gp.axes[3]] : [gp.axes[0], gp.axes[1]];
+    const hand = src.handedness;
+
+    if (hand === "left") {
+      const x = Math.abs(ax[0]) > 0.15 ? ax[0] : 0;
+      const y = Math.abs(ax[1]) > 0.15 ? ax[1] : 0;
+      rig.position.addScaledVector(dir, -y * 1.6 * dt);
+      rig.position.addScaledVector(right, x * 1.6 * dt);
+      clampRig();
+    }
+    if (hand === "right") {
+      if (Math.abs(ax[0]) > 0.7) {
+        if (!snapLock) { turnRig(ax[0] > 0 ? -Math.PI / 4 : Math.PI / 4); snapLock = true; }
+      } else snapLock = false;
+    }
+
+    // الأزرار (ضغطة واحدة)
+    const pressed = i => gp.buttons[i] && gp.buttons[i].pressed;
+    [4, 5].forEach(i => {
+      const key = hand + i;
+      const now = !!pressed(i);
+      if (now && !vrBtnState[key]) {
+        if (hand === "left"  && i === 4) { lightsOn = !lightsOn; applyState(); }
+        if (hand === "left"  && i === 5) { night = !night; applyState(); }
+        if (hand === "right" && i === 4) { fireOn = !fireOn; applyState(); }
+        if (hand === "right" && i === 5) { rig.position.copy(VR_START); rig.rotation.set(0, 0, 0); }
+      }
+      vrBtnState[key] = now;
+    });
+  }
+}
 /* =====================================================
    التشغيل
 ===================================================== */
 const clock = new THREE.Clock();
-
+let lastT = 0;
 function animate() {
-  requestAnimationFrame(animate);
   const t = clock.getElapsedTime();
-
-  if (goal) {
-    camera.position.lerp(goal.p, 0.06);
-    controls.target.lerp(goal.t, 0.06);
-    if (camera.position.distanceTo(goal.p) < 0.02) goal = null;
+  const dt = Math.min(t - lastT, 0.1);
+  lastT = t;
+  if (inVR) {
+    updateVR(dt);
+  } else {
+    if (goal) {
+      camera.position.lerp(goal.p, 0.06);
+      controls.target.lerp(goal.t, 0.06);
+      if (camera.position.distanceTo(goal.p) < 0.02) goal = null;
+    }
+    controls.update();
   }
-  controls.update();
-
   // انتقال الألوان بنعومة
   fades.forEach(f => f.m.color.lerp(f.c, 0.12));
-
   // الساعة الجدّية
   const d = new Date();
   const s = d.getSeconds() + d.getMilliseconds() / 1000;
@@ -1387,7 +1450,6 @@ function animate() {
   hMin.rotation.z = -m / 60 * Math.PI * 2;
   hHour.rotation.z = -h / 12 * Math.PI * 2;
   pend.rotation.z = Math.sin(t * Math.PI) * 0.12;
-
   // النار
   if (fireOn) {
     flames.forEach(f => {
@@ -1400,11 +1462,9 @@ function animate() {
   } else {
     fireLight.intensity = 0;
   }
-
   // النباتات والقطة
   swayers.forEach(o => o.piv.rotation.z = o.base + Math.sin(t * 1.2 + o.ph) * 0.03);
   catBody.scale.y = 0.8 + Math.sin(t * 2) * 0.03;
-
   // الغبار
   if (dust.visible) {
     for (let i = 0; i < dustN; i++) {
@@ -1414,11 +1474,9 @@ function animate() {
     }
     dustGeo.attributes.position.needsUpdate = true;
   }
-
   renderer.render(scene, camera);
 }
-animate();
+renderer.setAnimationLoop(animate);
 </script>
-
 </body>
 </html>
