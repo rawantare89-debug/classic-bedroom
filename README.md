@@ -27,7 +27,7 @@
     position: fixed; bottom: 70px; left: 50%; transform: translateX(-50%);
     background: rgba(40,28,22,.75); color: #fff; padding: 7px 18px;
     border-radius: 20px; font: 13px Tahoma, Arial, sans-serif;
-    pointer-events: none; z-index: 10;
+    pointer-events: none; z-index: 10; text-align: center; max-width: 94vw;
   }
   #panel {
     position: fixed; left: 14px; top: 118px; width: 240px; z-index: 10;
@@ -77,6 +77,7 @@
   <button id="btnTheme">🌙 ليل</button>
   <button id="btnLight">💡 الأنوار: تشغيل</button>
   <button id="btnFire">🔥 المدفأة: تشغيل</button>
+  <button id="btnCardboard">📱 VR موبايل</button>
   <span class="sep"></span>
   <button data-view="general">🏠 عام</button>
   <button data-view="bed">🛏️ السرير</button>
@@ -112,13 +113,14 @@
   <div class="swatches" id="curSw"></div>
   <button id="btnReset">↺ إعادة الضبط</button>
 </div>
-<div id="hint">اسحب بالماوس للدوران • العجلة للتقريب • زر الماوس اليمين للتحريك • 🥽 زر VR تحت</div>
+<div id="hint">اسحب بالماوس للدوران • العجلة للتقريب • زر الماوس اليمين للتحريك</div>
 <script type="module">
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { VRButton } from "three/addons/webxr/VRButton.js";
 import { XRControllerModelFactory } from "three/addons/webxr/XRControllerModelFactory.js";
+import { StereoEffect } from "three/addons/effects/StereoEffect.js";
 /* =====================================================
    المشهد والكاميرا
 ===================================================== */
@@ -1274,13 +1276,8 @@ document.querySelectorAll("[data-view]").forEach(b => {
   };
 });
 controls.addEventListener("start", () => goal = null);
-addEventListener("resize", () => {
-  camera.aspect = innerWidth / innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(innerWidth, innerHeight);
-});
 /* =====================================================
-   وضع الواقع الافتراضي VR 🥽
+   وضع الواقع الافتراضي VR 🥽 (نظارة WebXR)
    - العصا الشمال: مشي        - العصا اليمين: لف 45°
    - الزناد (Trigger): اسحب مع التصويب على الأرض وسيب للانتقال (Teleport)
    - X: الأنوار | Y: ليل/نهار | A: المدفأة | B: الرجوع لمكان البداية
@@ -1351,7 +1348,9 @@ renderer.xr.addEventListener("sessionstart", () => {
   camera.position.set(0, 0, 0);
   rig.rotation.set(0, 0, 0);
   rig.position.copy(VR_START);
-  renderer.setPixelRatio(1);          // أداء أفضل في النظارة
+  renderer.setPixelRatio(1);                                // أداء أفضل في النظارة
+  sun.castShadow = false;                                   // إلغاء الظل لتخفيف الحمل
+  lampLights.forEach(l => l.visible = l.userData.k >= 10);  // أنوار أقل
   $("ui").style.display = "none";
   panel.classList.add("hide");
 });
@@ -1362,6 +1361,8 @@ renderer.xr.addEventListener("sessionend", () => {
   camera.position.copy(savedCamPos);
   controls.enabled = true;
   controls.update();
+  sun.castShadow = true;
+  lampLights.forEach(l => l.visible = true);
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.setSize(innerWidth, innerHeight);
   $("ui").style.display = "flex";
@@ -1421,6 +1422,135 @@ function updateVR(dt) {
   }
 }
 /* =====================================================
+   VR للموبايل (Cardboard) 📱
+   شاشة مقسومة نصين + جيروسكوب (بدون مكتبات خارجية)
+===================================================== */
+class GyroControls {
+  constructor(cam) {
+    this.cam = cam;
+    this.dev = null;
+    this.alpha0 = null;
+    this.screenAngle = 0;
+    this.euler = new THREE.Euler();
+    this.q1 = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5));
+    this.q0 = new THREE.Quaternion();
+    this.zee = new THREE.Vector3(0, 0, 1);
+    this.onDev = e => {
+      if (e.alpha === null || e.alpha === undefined) return;
+      if (this.alpha0 === null) this.alpha0 = e.alpha;   // أول قراءة = الاتجاه الأمامي
+      this.dev = e;
+    };
+    this.onScr = () => {
+      this.screenAngle = (screen.orientation && screen.orientation.angle) || window.orientation || 0;
+    };
+    this.onScr();
+    addEventListener("deviceorientation", this.onDev);
+    addEventListener("orientationchange", this.onScr);
+  }
+  recenter() { if (this.dev) this.alpha0 = this.dev.alpha; }
+  update() {
+    const d = this.dev;
+    if (!d) return;
+    const r = THREE.MathUtils.degToRad;
+    const alpha = r(d.alpha - this.alpha0);
+    const beta = r(d.beta || 0);
+    const gamma = r(d.gamma || 0);
+    const orient = r(this.screenAngle);
+    this.euler.set(beta, alpha, -gamma, "YXZ");
+    this.cam.quaternion.setFromEuler(this.euler);
+    this.cam.quaternion.multiply(this.q1);
+    this.cam.quaternion.multiply(this.q0.setFromAxisAngle(this.zee, -orient));
+  }
+  dispose() {
+    removeEventListener("deviceorientation", this.onDev);
+    removeEventListener("orientationchange", this.onScr);
+  }
+}
+
+let cardboard = false, gyro = null;
+const stereo = new StereoEffect(renderer);
+const exitBtn = document.createElement("button");
+exitBtn.textContent = "✖ خروج";
+exitBtn.style.cssText = "position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:20;display:none;padding:8px 16px;border:none;border-radius:9px;background:rgba(0,0,0,.6);color:#fff;font:14px Tahoma";
+document.body.appendChild(exitBtn);
+
+async function toggleCardboard() {
+  if (!cardboard) {
+    // إذن الحركة (iPhone)
+    if (typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function") {
+      try {
+        const r = await DeviceOrientationEvent.requestPermission();
+        if (r !== "granted") return;
+      } catch (e) { alert("لازم تسمح بإذن حساسات الحركة"); return; }
+    }
+    cardboard = true;
+    goal = null;
+    controls.enabled = false;
+    camera.position.set(0, 1.6, 3.6);
+    gyro = new GyroControls(camera);
+    $("ui").style.display = "none";
+    panel.classList.add("hide");
+    $("hint").style.display = "none";
+    exitBtn.style.display = "block";
+    const el = document.documentElement;
+    if (el.requestFullscreen) { try { await el.requestFullscreen(); } catch (e) {} }
+    if (screen.orientation && screen.orientation.lock) { try { await screen.orientation.lock("landscape"); } catch (e) {} }
+    stereo.setSize(innerWidth, innerHeight);
+  } else {
+    cardboard = false;
+    if (gyro) gyro.dispose();
+    gyro = null;
+    camera.quaternion.set(0, 0, 0, 1);
+    camera.position.set(0, 1.9, 4.7);
+    controls.target.set(0, 1.4, -2.5);
+    controls.enabled = true;
+    controls.update();
+    $("ui").style.display = "flex";
+    $("hint").style.display = "block";
+    exitBtn.style.display = "none";
+    if (document.fullscreenElement && document.exitFullscreen) { try { await document.exitFullscreen(); } catch (e) {} }
+    if (screen.orientation && screen.orientation.unlock) { try { screen.orientation.unlock(); } catch (e) {} }
+    renderer.setScissorTest(false);
+    renderer.setViewport(0, 0, innerWidth, innerHeight);
+    renderer.setSize(innerWidth, innerHeight);
+  }
+}
+$("btnCardboard").onclick = toggleCardboard;
+exitBtn.onclick = toggleCardboard;
+// لمس الشاشة مرتين = إعادة توسيط الاتجاه
+let lastTap = 0;
+renderer.domElement.addEventListener("touchend", () => {
+  if (!cardboard) return;
+  const n = Date.now();
+  if (n - lastTap < 350 && gyro) gyro.recenter();
+  lastTap = n;
+});
+/* =====================================================
+   تشخيص الـ VR
+===================================================== */
+const hintEl = $("hint");
+function hintWarn(txt) { hintEl.textContent = txt; hintEl.style.background = "rgba(170,50,50,.9)"; }
+if (!window.isSecureContext) {
+  hintWarn("⚠️ الصفحة مش HTTPS — الـ VR مش هيشتغل. ارفعها على Netlify أو GitHub Pages");
+} else if (!navigator.xr) {
+  hintWarn("ℹ️ المتصفح ده مش بيدعم WebXR — استخدم زر 📱 VR موبايل");
+} else {
+  navigator.xr.isSessionSupported("immersive-vr").then(ok => {
+    if (ok) hintEl.textContent = "✅ الـ VR متاح — اضغط Enter VR تحت";
+    else hintWarn("ℹ️ مفيش نظارة VR متصلة — على الموبايل استخدم زر 📱 VR موبايل");
+  }).catch(() => {});
+}
+/* =====================================================
+   تغيير الحجم
+===================================================== */
+addEventListener("resize", () => {
+  if (renderer.xr.isPresenting) return;
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  if (cardboard) stereo.setSize(innerWidth, innerHeight);
+  else renderer.setSize(innerWidth, innerHeight);
+});
+/* =====================================================
    التشغيل
 ===================================================== */
 const clock = new THREE.Clock();
@@ -1431,6 +1561,8 @@ function animate() {
   lastT = t;
   if (inVR) {
     updateVR(dt);
+  } else if (cardboard) {
+    if (gyro) gyro.update();
   } else {
     if (goal) {
       camera.position.lerp(goal.p, 0.06);
@@ -1474,7 +1606,8 @@ function animate() {
     }
     dustGeo.attributes.position.needsUpdate = true;
   }
-  renderer.render(scene, camera);
+  if (cardboard && !renderer.xr.isPresenting) stereo.render(scene, camera);
+  else renderer.render(scene, camera);
 }
 renderer.setAnimationLoop(animate);
 </script>
